@@ -1,0 +1,5 @@
+{
+  "name": "Telegram Weather Tracker",
+  "description": "Live weather tracker, 7-day forecast, air quality insights, multi-city watchlist, and interactive Telegram Bot command console powered by Open-Meteo.",
+  "requestFramePermissions": ["geolocation"]
+}

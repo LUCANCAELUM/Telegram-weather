@@ -1,0 +1,275 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Weather tracker preferences, digest schedules, quiet hours, alert thresholds, and custom message template for a signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "locationName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "units": {
+          "type": "string",
+          "enum": ["metric", "imperial"]
+        },
+        "morningEnabled": {
+          "type": "boolean"
+        },
+        "morningTime": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "eveningEnabled": {
+          "type": "boolean"
+        },
+        "eveningTime": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "quietHoursEnabled": {
+          "type": "boolean"
+        },
+        "quietStart": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "quietEnd": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "rainAlertEnabled": {
+          "type": "boolean"
+        },
+        "rainThresholdPct": {
+          "type": "number"
+        },
+        "stormAlertEnabled": {
+          "type": "boolean"
+        },
+        "heatAlertEnabled": {
+          "type": "boolean"
+        },
+        "heatThresholdC": {
+          "type": "number"
+        },
+        "aqiAlertEnabled": {
+          "type": "boolean"
+        },
+        "aqiThreshold": {
+          "type": "number"
+        },
+        "digestTemplate": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "locationName",
+        "latitude",
+        "longitude",
+        "timezone",
+        "units",
+        "morningEnabled",
+        "morningTime",
+        "eveningEnabled",
+        "eveningTime",
+        "quietHoursEnabled",
+        "quietStart",
+        "quietEnd",
+        "rainAlertEnabled",
+        "rainThresholdPct",
+        "stormAlertEnabled",
+        "heatAlertEnabled",
+        "heatThresholdC",
+        "aqiAlertEnabled",
+        "aqiThreshold",
+        "digestTemplate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedCity": {
+      "title": "SavedCity",
+      "description": "A watchlisted city with optional per-city custom alert schedule and thresholds.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "alertEnabled": {
+          "type": "boolean"
+        },
+        "morningTime": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "eveningTime": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "rainThresholdPct": {
+          "type": "number"
+        },
+        "aqiThreshold": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "displayName",
+        "latitude",
+        "longitude",
+        "timezone",
+        "alertEnabled",
+        "morningTime",
+        "eveningTime",
+        "rainThresholdPct",
+        "aqiThreshold",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AlertDeliveryRecord": {
+      "title": "AlertDeliveryRecord",
+      "description": "Immutable delivery log for scheduled digests, threshold alerts, and test previews.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "locationName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["morning", "evening", "threshold", "test"]
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["telegram", "simulator", "web"]
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "messagePreview": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "triggeredRule": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "units": {
+          "type": "string",
+          "enum": ["metric", "imperial"]
+        },
+        "weatherCode": {
+          "type": "number"
+        },
+        "sentAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "locationName",
+        "kind",
+        "channel",
+        "summary",
+        "messagePreview",
+        "triggeredRule",
+        "temperature",
+        "units",
+        "weatherCode",
+        "sentAt",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserSettings" },
+      "description": "Owner-only weather settings, alert thresholds, quiet hours, and custom digest template."
+    },
+    "/users/{userId}/cities/{cityId}": {
+      "schema": { "$ref": "SavedCity" },
+      "description": "Owner-only watchlisted cities with per-city custom alert schedules."
+    },
+    "/users/{userId}/deliveries/{deliveryId}": {
+      "schema": { "$ref": "AlertDeliveryRecord" },
+      "description": "Owner-only immutable alert and digest delivery history records."
+    }
+  }
+}
