@@ -172,40 +172,45 @@ export function WatchlistView({
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                {compareMetric === 'temp_rain' ? (
-                  <>
-                    <Bar
-                      dataKey="temperature"
-                      name={`Temp (${sym.temp})`}
-                      fill="#0284c7"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={36}
-                    />
-                    <Bar
-                      dataKey="rainChance"
-                      name="Rain Chance (%)"
-                      fill="#38bdf8"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={36}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <Bar
-                      dataKey="wind"
-                      name={`Wind (${sym.wind})`}
-                      fill="#0f766e"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={36}
-                    />
-                    <Bar
-                      dataKey="humidity"
-                      name="Humidity (%)"
-                      fill="#64748b"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={36}
-                    />
-                  </>
+                {compareMetric === 'temp_rain' && (
+                  <Bar
+                    key="temp"
+                    dataKey="temperature"
+                    name={`Temp (${sym.temp})`}
+                    fill="#0284c7"
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={36}
+                  />
+                )}
+                {compareMetric === 'temp_rain' && (
+                  <Bar
+                    key="rain"
+                    dataKey="rainChance"
+                    name="Rain Chance (%)"
+                    fill="#38bdf8"
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={36}
+                  />
+                )}
+                {compareMetric === 'wind_humidity' && (
+                  <Bar
+                    key="wind"
+                    dataKey="wind"
+                    name={`Wind (${sym.wind})`}
+                    fill="#0f766e"
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={36}
+                  />
+                )}
+                {compareMetric === 'wind_humidity' && (
+                  <Bar
+                    key="humidity"
+                    dataKey="humidity"
+                    name="Humidity (%)"
+                    fill="#64748b"
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={36}
+                  />
                 )}
               </BarChart>
             </ResponsiveContainer>

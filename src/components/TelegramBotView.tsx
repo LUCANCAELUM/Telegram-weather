@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Loader2, MapPin, Send, Terminal } from 'lucide-react';
+import {
+  Check,
+  Loader2,
+  MapPin,
+  Pause,
+  Play,
+  Send,
+  Square,
+  Terminal,
+  Volume2,
+} from 'lucide-react';
 import type {
   BotChatMessage,
   BotCommandResponse,
@@ -14,6 +24,12 @@ import {
   TEMPLATE_VARIABLES,
   renderDigestTemplate,
 } from '../utils/templates';
+import {
+  buildEveningBriefingScript,
+  buildMorningBriefingScript,
+  sanitizeTextForSpeech,
+  type BriefingKind,
+} from '../utils/speech';
 import { WeatherIcon } from './WeatherIcon';
 
 interface TelegramBotViewProps {
@@ -66,6 +82,16 @@ export function TelegramBotView({
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [templateSaved, setTemplateSaved] = useState(false);
 
+  // Text-to-speech briefing state
+  const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedVoiceUri, setSelectedVoiceUri] = useState<string>('');
+  const [speechRate, setSpeechRate] = useState<number>(1);
+  const [briefingKind, setBriefingKind] = useState<BriefingKind>('morning');
+  const [speechState, setSpeechState] = useState<'idle' | 'playing' | 'paused'>('idle');
+  const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
+  const [showScript, setShowScript] = useState(false);
+
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -76,6 +102,79 @@ export function TelegramBotView({
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
+
+  // Load available browser TTS voices and clean up speech on unmount
+  useEffect(() => {
+    if (!speechSupported) return;
+    const synth = window.speechSynthesis;
+    const refreshVoices = () => {
+      const list = synth.getVoices();
+      if (list.length === 0) return;
+      const englishFirst = [...list].sort((a, b) => {
+        const aEn = a.lang.toLowerCase().startsWith('en') ? 0 : 1;
+        const bEn = b.lang.toLowerCase().startsWith('en') ? 0 : 1;
+        return aEn - bEn;
+      });
+      setVoices(englishFirst);
+      setSelectedVoiceUri((prev) => prev || englishFirst[0]?.voiceURI || '');
+    };
+    refreshVoices();
+    synth.onvoiceschanged = refreshVoices;
+    return () => {
+      synth.onvoiceschanged = null;
+      synth.cancel();
+    };
+  }, [speechSupported]);
+
+  const stopSpeech = () => {
+    if (!speechSupported) return;
+    window.speechSynthesis.cancel();
+    setSpeechState('idle');
+    setActiveAudioId(null);
+  };
+
+  const speakText = (text: string, audioId: string) => {
+    if (!speechSupported || !text.trim()) return;
+    const synth = window.speechSynthesis;
+    synth.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = speechRate;
+    const match = voices.find((v) => v.voiceURI === selectedVoiceUri);
+    if (match) utterance.voice = match;
+
+    utterance.onend = () => {
+      setSpeechState('idle');
+      setActiveAudioId(null);
+    };
+    utterance.onerror = () => {
+      setSpeechState('idle');
+      setActiveAudioId(null);
+    };
+
+    setActiveAudioId(audioId);
+    setSpeechState('playing');
+    synth.speak(utterance);
+  };
+
+  const togglePauseSpeech = () => {
+    if (!speechSupported) return;
+    const synth = window.speechSynthesis;
+    if (speechState === 'playing') {
+      synth.pause();
+      setSpeechState('paused');
+    } else if (speechState === 'paused') {
+      synth.resume();
+      setSpeechState('playing');
+    }
+  };
+
+  const activeBriefingScript = useMemo(() => {
+    if (!weather) return '';
+    return briefingKind === 'morning'
+      ? buildMorningBriefingScript(prefs.locationName, weather, prefs)
+      : buildEveningBriefingScript(prefs.locationName, weather, prefs);
+  }, [briefingKind, prefs, weather]);
 
   const livePreview = useMemo(() => {
     if (!weather) {
@@ -228,6 +327,138 @@ export function TelegramBotView({
           </button>
         </div>
       </div>
+
+      {/* Audio Briefing Player Bar (Morning & Evening Digests) */}
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A24] p-4 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100 shrink-0">
+              <Volume2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              <span className="font-display text-sm font-semibold">Audio Briefing</span>
+            </div>
+
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 shrink-0">
+              {(['morning', 'evening'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => {
+                    setBriefingKind(kind);
+                    if (activeAudioId === 'briefing-bar') stopSpeech();
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 capitalize ${
+                    briefingKind === kind
+                      ? 'bg-white dark:bg-[#111A24] text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {kind} ({kind === 'morning' ? prefs.morningTime : prefs.eveningTime})
+                </button>
+              ))}
+            </div>
+
+            <span className="text-xs text-slate-500 dark:text-slate-400 truncate hidden sm:inline">
+              {speechState === 'playing'
+                ? 'Speaking live briefing...'
+                : speechState === 'paused'
+                  ? 'Paused'
+                  : 'Listen to today’s forecast aloud'}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {voices.length > 0 && (
+              <select
+                value={selectedVoiceUri}
+                onChange={(e) => setSelectedVoiceUri(e.target.value)}
+                aria-label="Select voice"
+                className="h-8 max-w-[165px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D141C] text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-sky-500"
+              >
+                {voices.slice(0, 18).map((v) => (
+                  <option key={v.voiceURI} value={v.voiceURI}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <select
+              value={speechRate}
+              onChange={(e) => setSpeechRate(Number(e.target.value))}
+              aria-label="Playback speed"
+              className="h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D141C] font-mono text-xs text-slate-700 dark:text-slate-200 tabular-nums focus:outline-none focus:border-sky-500"
+            >
+              <option value={0.85}>0.85x</option>
+              <option value={1}>1.0x</option>
+              <option value={1.15}>1.15x</option>
+              <option value={1.3}>1.3x</option>
+            </select>
+
+            {speechSupported ? (
+              <>
+                {activeAudioId === 'briefing-bar' && speechState !== 'idle' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={togglePauseSpeech}
+                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-sky-600 text-white text-xs font-medium hover:bg-sky-700 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {speechState === 'playing' ? (
+                        <>
+                          <Pause className="w-3.5 h-3.5" />
+                          Pause
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3.5 h-3.5" />
+                          Resume
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={stopSpeech}
+                      aria-label="Stop briefing"
+                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Square className="w-3 h-3" />
+                      Stop
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!activeBriefingScript}
+                    onClick={() => speakText(activeBriefingScript, 'briefing-bar')}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-sky-600 text-white text-xs font-medium hover:bg-sky-700 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    Play Briefing
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowScript((v) => !v)}
+                  className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {showScript ? 'Hide Script' : 'Script'}
+                </button>
+              </>
+            ) : (
+              <span className="text-xs text-slate-400">
+                Speech synthesis unavailable in this browser.
+              </span>
+            )}
+          </div>
+        </div>
+
+        {showScript && activeBriefingScript && (
+          <p className="pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            {activeBriefingScript}
+          </p>
+        )}
+      </section>
 
       {mode === 'template' ? (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
@@ -404,9 +635,34 @@ export function TelegramBotView({
                       </span>
                     )}
                   </div>
-                  <span className="mt-1 px-1 text-[11px] font-mono text-slate-400 tabular-nums">
-                    {m.timestamp}
-                  </span>
+                  <div className="mt-1 px-1 flex items-center gap-2 text-[11px] font-mono text-slate-400 tabular-nums">
+                    <span>{m.timestamp}</span>
+                    {m.role === 'bot' && speechSupported && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (activeAudioId === m.id && speechState !== 'idle') {
+                            stopSpeech();
+                          } else {
+                            speakText(sanitizeTextForSpeech(m.text), m.id);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 font-sans text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline"
+                      >
+                        {activeAudioId === m.id && speechState !== 'idle' ? (
+                          <>
+                            <Square className="w-2.5 h-2.5" />
+                            Stop
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="w-3 h-3" />
+                            Listen
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
 

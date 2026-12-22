@@ -5,6 +5,9 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  ComposedChart,
+  Legend,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -73,6 +76,12 @@ export function OverviewView({
   onRetry,
 }: OverviewViewProps) {
   const [chartMode, setChartMode] = useState<ChartMode>('temp');
+  const [weeklyPrecipMode, setWeeklyPrecipMode] = useState<'chance' | 'volume'>('chance');
+  const [hiddenSeries, setHiddenSeries] = useState<{ high: boolean; low: boolean; precip: boolean }>({
+    high: false,
+    low: false,
+    precip: false,
+  });
   const [forecastDays, setForecastDays] = useState<5 | 7>(7);
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
@@ -86,6 +95,32 @@ export function OverviewView({
     const max = Math.max(...subset.map((d) => d.tempMax));
     return { min, max: max === min ? min + 1 : max };
   }, [weather, forecastDays]);
+
+  const weeklyChartData = useMemo(() => {
+    if (!weather) return [];
+    return weather.daily.map((day, idx) => ({
+      date: day.date,
+      label: formatDayName(day.date, idx),
+      shortLabel:
+        idx === 0
+          ? 'Today'
+          : idx === 1
+            ? 'Tmrw'
+            : new Date(
+                Date.UTC(
+                  Number(day.date.split('-')[0]),
+                  (Number(day.date.split('-')[1]) || 1) - 1,
+                  Number(day.date.split('-')[2]) || 1,
+                ),
+              ).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
+      high: Number(day.tempMax.toFixed(1)),
+      low: Number(day.tempMin.toFixed(1)),
+      precipChance: day.precipProbabilityMax,
+      precipSum: Number(day.precipitationSum.toFixed(2)),
+      windMax: day.windSpeedMax,
+      condition: describeWmo(day.weatherCode).label,
+    }));
+  }, [weather]);
 
   if (loading && !weather) {
     return (
@@ -478,6 +513,163 @@ export function OverviewView({
           </ResponsiveContainer>
         </div>
       </section>
+
+      {/* Weekly Temperature & Precipitation Trend (ComposedChart) */}
+      {weeklyChartData.length > 0 && (
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111A24] p-5 sm:p-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+            <div>
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                7-Day Temperature &amp; Precipitation Trend
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                High/low temperature range paired with daily precipitation — click legend items to toggle or any day to inspect hours.
+              </p>
+            </div>
+            <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 self-start shrink-0">
+              <button
+                type="button"
+                onClick={() => setWeeklyPrecipMode('chance')}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  weeklyPrecipMode === 'chance'
+                    ? 'bg-white dark:bg-[#111A24] text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                Rain Chance (%)
+              </button>
+              <button
+                type="button"
+                onClick={() => setWeeklyPrecipMode('volume')}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  weeklyPrecipMode === 'volume'
+                    ? 'bg-white dark:bg-[#111A24] text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                Rainfall ({sym.precip})
+              </button>
+            </div>
+          </div>
+
+          <div className="h-72 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart
+                data={weeklyChartData}
+                margin={{ top: 8, right: 4, left: -16, bottom: 0 }}
+                onClick={(state) => {
+                  const date = state?.activePayload?.[0]?.payload?.date as string | undefined;
+                  if (date) {
+                    setExpandedDate((cur) => (cur === date ? null : date));
+                  }
+                }}
+              >
+                <defs>
+                  <linearGradient id="weeklyHighFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#0284c7" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#0284c7" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" vertical={false} />
+                <XAxis
+                  dataKey="shortLabel"
+                  tick={{ fontSize: 12, fill: '#64748b' }}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis
+                  yAxisId="temp"
+                  tick={{ fontSize: 11, fill: '#64748b' }}
+                  tickLine={false}
+                  axisLine={false}
+                  unit="°"
+                  domain={['dataMin - 2', 'dataMax + 2']}
+                />
+                <YAxis
+                  yAxisId="precip"
+                  orientation="right"
+                  tick={{ fontSize: 11, fill: '#64748b' }}
+                  tickLine={false}
+                  axisLine={false}
+                  domain={weeklyPrecipMode === 'chance' ? [0, 100] : [0, 'auto']}
+                  unit={weeklyPrecipMode === 'chance' ? '%' : ''}
+                />
+                <Tooltip
+                  cursor={{ fill: 'rgba(148,163,184,0.08)' }}
+                  content={({ active, payload }) => {
+                    if (!active || !payload || payload.length === 0) return null;
+                    const row = payload[0].payload as (typeof weeklyChartData)[number];
+                    return (
+                      <div className="rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs text-slate-100 shadow-lg space-y-1.5">
+                        <div className="font-semibold text-white">
+                          {row.label} <span className="font-normal text-slate-400">· {row.condition}</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono tabular-nums">
+                          <span className="text-sky-300">High</span>
+                          <span className="text-right">{row.high}{sym.temp}</span>
+                          <span className="text-slate-300">Low</span>
+                          <span className="text-right">{row.low}{sym.temp}</span>
+                          <span className="text-cyan-300">Rain chance</span>
+                          <span className="text-right">{row.precipChance}%</span>
+                          <span className="text-cyan-300">Rainfall</span>
+                          <span className="text-right">{row.precipSum} {sym.precip}</span>
+                          <span className="text-slate-400">Peak wind</span>
+                          <span className="text-right">{row.windMax} {sym.wind}</span>
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+                <Legend
+                  wrapperStyle={{ fontSize: '12px', paddingTop: '8px', cursor: 'pointer' }}
+                  onClick={(entry) => {
+                    const key = entry?.dataKey;
+                    if (key === 'high') setHiddenSeries((s) => ({ ...s, high: !s.high }));
+                    else if (key === 'low') setHiddenSeries((s) => ({ ...s, low: !s.low }));
+                    else if (key === 'precipChance' || key === 'precipSum') {
+                      setHiddenSeries((s) => ({ ...s, precip: !s.precip }));
+                    }
+                  }}
+                />
+                <Bar
+                  yAxisId="precip"
+                  dataKey={weeklyPrecipMode === 'chance' ? 'precipChance' : 'precipSum'}
+                  name={weeklyPrecipMode === 'chance' ? 'Rain Chance (%)' : `Rainfall (${sym.precip})`}
+                  fill="#38bdf8"
+                  fillOpacity={0.42}
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={28}
+                  hide={hiddenSeries.precip}
+                />
+                <Area
+                  yAxisId="temp"
+                  type="monotone"
+                  dataKey="high"
+                  name={`High (${sym.temp})`}
+                  stroke="#0284c7"
+                  strokeWidth={2.25}
+                  fill="url(#weeklyHighFill)"
+                  dot={{ r: 3.5, fill: '#0284c7', strokeWidth: 0 }}
+                  activeDot={{ r: 5 }}
+                  hide={hiddenSeries.high}
+                />
+                <Line
+                  yAxisId="temp"
+                  type="monotone"
+                  dataKey="low"
+                  name={`Low (${sym.temp})`}
+                  stroke="#64748b"
+                  strokeWidth={2}
+                  strokeDasharray="4 4"
+                  dot={{ r: 3, fill: '#64748b', strokeWidth: 0 }}
+                  activeDot={{ r: 5 }}
+                  hide={hiddenSeries.low}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      )}
 
       {/* Split Row: Expandable Daily Forecast + Air Quality */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

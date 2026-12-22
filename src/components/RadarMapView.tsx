@@ -20,7 +20,7 @@ interface RadarMapViewProps {
 export function RadarMapView({ prefs, watchlist, darkMode }: RadarMapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const baseLayerRef = useRef<L.TileLayer | null>(null);
+  const baseLayerRef = useRef<L.LayerGroup | null>(null);
   const radarLayerRef = useRef<L.TileLayer | null>(null);
   const markersRef = useRef<L.LayerGroup | null>(null);
 
@@ -93,13 +93,22 @@ export function RadarMapView({ prefs, watchlist, darkMode }: RadarMapViewProps) 
     if (baseLayerRef.current) {
       map.removeLayer(baseLayerRef.current);
     }
-    const tileUrl = darkMode
-      ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-    baseLayerRef.current = L.tileLayer(tileUrl, {
-      attribution: '&copy; OpenStreetMap &copy; CARTO &copy; RainViewer',
-      maxZoom: 18,
-    }).addTo(map);
+    const baseUrl = darkMode
+      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+      : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+    const refUrl = darkMode
+      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
+      : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+    baseLayerRef.current = L.layerGroup([
+      L.tileLayer(baseUrl, {
+        attribution: 'Tiles &copy; Esri &copy; RainViewer',
+        maxZoom: 16,
+      }),
+      L.tileLayer(refUrl, {
+        maxZoom: 16,
+        pane: 'overlayPane',
+      }),
+    ]).addTo(map);
   }, [darkMode]);
 
   // Recenter when active location changes
